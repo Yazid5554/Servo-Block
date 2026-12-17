@@ -1,0 +1,113 @@
+:root {
+            --bg-color: #1e1e2f;
+            --panel-bg: #2b2b40;
+            --accent: #4caf50;
+            --text: #ffffff;
+            --text-muted: #a0a0b0;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header */
+        header {
+            background-color: #151522;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid var(--panel-bg);
+        }
+
+        header h1 {
+            font-size: 1.2rem;
+            color: var(--accent);
+        }
+
+        .btn-run {
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+
+        .btn-run:hover {
+            background-color: #45a049;
+        }
+
+        /* Main Layout */
+        .container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        /* Left Panel - Servo Controls */
+        .sidebar {
+            width: 300px;
+            background-color: var(--panel-bg);
+            padding: 20px;
+            overflow-y: auto;
+            border-right: 2px solid #151522;
+        }
+
+        .sidebar h2 {
+            font-size: 1.1rem;
+            margin-bottom: 20px;
+            border-bottom: 1px solid var(--text-muted);
+            padding-bottom: 10px;
+        }
+
+        .servo-control {
+            margin-bottom: 15px;
+        }
+
+        .servo-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9rem;
+            margin-bottom: 5px;
+        }
+
+        input[type=range] {
+            width: 100%;
+            cursor: pointer;
+        }
+
+        /* Right Panel - Workspace */
+        .workspace {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+
+        .workspace-header {
+            background-color: #e0e0e0;
+            color: #333;
+            padding: 10px 20px;
+            font-weight: bold;
+            border-bottom: 1px solid #ccc;
+        }
+
+        /* Area Blockly */
+        #blocklyDiv {
+            flex: 1;
+            width: 100%;
+        }
