@@ -2,7 +2,10 @@ let isRunning = false;
         let currentRunId = 0;
         let workspace = null;
         const savedPoses = {};
-        // Matches ESP32 firmware durationTable[11]
+        // Firmware protocol: 'ik' (ROBOT ARM 6-DOF IK) or 'legacy' (b,s,e,wp,wr,g,sp,hold CSV)
+        let robotProtocol = 'ik';
+        let warnedLegacyBlockInIK = false;
+        // Matches legacy ESP32 firmware durationTable[11]
         const ESP_DURATION_TABLE = [0, 3000, 2500, 2000, 1500, 1200, 900, 600, 400, 200, 0];
 
         // ======================================================================
@@ -338,11 +341,62 @@ let isRunning = false;
                     this.setPreviousStatement(true, null);
                     this.setNextStatement(true, null);
                     this.setColour('#4C97FF');
-                    this.setTooltip("Reset posisi semua sendi robot arm ke posisi awal (home)");
+                    this.setTooltip("Reset posisi robot arm ke posisi awal (HOME)");
                 }
             };
             Blockly.JavaScript.forBlock['arm_mech_reset'] = function() {
                 return `await mechanicalArmReset();\n`;
+            };
+
+            // 1b. Move IK: X Y Z (mm), capit mendatar / auto pitch
+            Blockly.Blocks['arm_ik_move_xyz'] = {
+                init: function() {
+                    this.appendDummyInput().appendField("Move IK: X");
+                    this.appendValueInput("X").setCheck("Number");
+                    this.appendDummyInput().appendField("Y");
+                    this.appendValueInput("Y").setCheck("Number");
+                    this.appendDummyInput().appendField("Z");
+                    this.appendValueInput("Z").setCheck("Number");
+                    this.appendDummyInput().appendField("mm");
+                    this.setInputsInline(true);
+                    this.setPreviousStatement(true, null);
+                    this.setNextStatement(true, null);
+                    this.setColour('#4C97FF');
+                    this.setTooltip("Gerakkan robot arm ke koordinat (X, Y, Z) mm — format: X0 Y200 Z150");
+                }
+            };
+            Blockly.JavaScript.forBlock['arm_ik_move_xyz'] = function(block) {
+                var x = Blockly.JavaScript.valueToCode(block, 'X', Blockly.JavaScript.ORDER_ATOMIC) || '0';
+                var y = Blockly.JavaScript.valueToCode(block, 'Y', Blockly.JavaScript.ORDER_ATOMIC) || '200';
+                var z = Blockly.JavaScript.valueToCode(block, 'Z', Blockly.JavaScript.ORDER_ATOMIC) || '150';
+                return `await moveIK(${x}, ${y}, ${z}, null);\n`;
+            };
+
+            // 1c. Move IK with Pitch: X Y Z (mm) P (deg)
+            Blockly.Blocks['arm_ik_move_xyzp'] = {
+                init: function() {
+                    this.appendDummyInput().appendField("Move IK: X");
+                    this.appendValueInput("X").setCheck("Number");
+                    this.appendDummyInput().appendField("Y");
+                    this.appendValueInput("Y").setCheck("Number");
+                    this.appendDummyInput().appendField("Z");
+                    this.appendValueInput("Z").setCheck("Number");
+                    this.appendDummyInput().appendField("mm  Pitch");
+                    this.appendValueInput("P").setCheck("Number");
+                    this.appendDummyInput().appendField("°");
+                    this.setInputsInline(true);
+                    this.setPreviousStatement(true, null);
+                    this.setNextStatement(true, null);
+                    this.setColour('#4C97FF');
+                    this.setTooltip("Gerakkan robot arm ke (X, Y, Z) mm dengan sudut capit P° — contoh: X-50 Y180 Z50 P-90");
+                }
+            };
+            Blockly.JavaScript.forBlock['arm_ik_move_xyzp'] = function(block) {
+                var x = Blockly.JavaScript.valueToCode(block, 'X', Blockly.JavaScript.ORDER_ATOMIC) || '0';
+                var y = Blockly.JavaScript.valueToCode(block, 'Y', Blockly.JavaScript.ORDER_ATOMIC) || '180';
+                var z = Blockly.JavaScript.valueToCode(block, 'Z', Blockly.JavaScript.ORDER_ATOMIC) || '100';
+                var p = Blockly.JavaScript.valueToCode(block, 'P', Blockly.JavaScript.ORDER_ATOMIC) || '-90';
+                return `await moveIK(${x}, ${y}, ${z}, ${p});\n`;
             };
 
             // 2. Set axis angle: joint 1 (0) joint 2 (0) joint 3 (0) , running time (400) ms
@@ -996,10 +1050,12 @@ let isRunning = false;
             window.addEventListener('resize', resizeBlockly);
             resizeBlockly();
 
-            // Auto restore workspace or load default starter blocks
+            // Auto restore workspace (with one-time upgrade to IK demo starter)
+            const DEFAULT_WORKSPACE_VER = 'ik_demo_v1';
             try {
+                const ver = localStorage.getItem('polmind_default_ver');
                 const saved = localStorage.getItem('polmind_robot_arm_workspace');
-                if (saved && saved.trim() !== '') {
+                if (ver === DEFAULT_WORKSPACE_VER && saved && saved.trim() !== '') {
                     const xml = Blockly.utils.xml.textToDom(saved);
                     Blockly.Xml.domToWorkspace(xml, workspace);
                 }
@@ -1008,50 +1064,66 @@ let isRunning = false;
             }
 
             if (workspace.getAllBlocks(false).length === 0) {
-                const defaultXml = `<xml xmlns="https://developers.google.com/blockly/xml">
-  <block type="event_whenflagclicked" x="50" y="40">
-    <next>
-      <block type="arm_mech_reset">
-        <next>
-          <block type="control_wait">
-            <value name="DURATION">
-              <shadow type="math_number">
-                <field name="NUM">1</field>
-              </shadow>
-            </value>
-            <next>
-              <block type="arm_mech_move_polar">
-                <value name="R">
-                  <shadow type="math_number">
-                    <field name="NUM">24</field>
-                  </shadow>
-                </value>
-                <value name="H">
-                  <shadow type="math_number">
-                    <field name="NUM">0</field>
-                  </shadow>
-                </value>
-                <value name="THETA">
-                  <shadow type="math_number">
-                    <field name="NUM">0</field>
-                  </shadow>
-                </value>
-                <value name="TIME">
-                  <shadow type="math_number">
-                    <field name="NUM">600</field>
-                  </shadow>
-                </value>
-              </block>
-            </next>
-          </block>
-        </next>
-      </block>
-    </next>
-  </block>
-</xml>`;
+                const numShadow = (name, val) =>
+                    `<value name="${name}"><shadow type="math_number"><field name="NUM">${val}</field></shadow></value>`;
+                const chainBlocks = (list) => {
+                    if (list.length === 0) return '';
+                    const [head, ...rest] = list;
+                    const nextXml = rest.length ? `<next>${chainBlocks(rest)}</next>` : '';
+                    if (head.body) {
+                        return `<block type="${head.type}"${head.attrs || ''}>${head.fields || ''}${head.values || ''}<statement name="SUBSTACK">${chainBlocks(head.body)}</statement>${nextXml}</block>`;
+                    }
+                    return `<block type="${head.type}"${head.attrs || ''}>${head.fields || ''}${head.values || ''}${nextXml}</block>`;
+                };
+                const ik = (x, y, z) => ({
+                    type: 'arm_ik_move_xyz',
+                    values: numShadow('X', x) + numShadow('Y', y) + numShadow('Z', z)
+                });
+                const wait = (sec) => ({
+                    type: 'control_wait',
+                    values: numShadow('DURATION', sec)
+                });
+                const grip = (action) => ({
+                    type: 'arm_mech_gripper_action',
+                    fields: `<field name="ACTION">${action}</field>`
+                });
+                const reset = () => ({ type: 'arm_mech_reset' });
+
+                const demoProgram = [
+                    { type: 'event_whenflagclicked', attrs: ' x="60" y="40"' },
+                    reset(),
+                    grip('open'),
+                    wait(0.5),
+                    ik(0, 200, 150),
+                    wait(0.5),
+                    {
+                        type: 'control_repeat',
+                        values: numShadow('TIMES', 2),
+                        body: [
+                            ik(-60, 190, 150),
+                            wait(0.3),
+                            grip('close'),
+                            ik(-60, 180, 170),
+                            ik(60, 180, 170),
+                            ik(60, 190, 150),
+                            wait(0.3),
+                            grip('open')
+                        ]
+                    },
+                    ik(0, 200, 170),
+                    wait(0.4),
+                    grip('close'),
+                    wait(0.3),
+                    grip('open'),
+                    wait(0.4),
+                    reset()
+                ];
+
+                const defaultXml = `<xml xmlns="https://developers.google.com/blockly/xml">${chainBlocks(demoProgram)}</xml>`;
                 try {
                     const xml = Blockly.utils.xml.textToDom(defaultXml);
                     Blockly.Xml.domToWorkspace(xml, workspace);
+                    localStorage.setItem('polmind_default_ver', DEFAULT_WORKSPACE_VER);
                 } catch(e) {
                     console.error('Error inserting default starter blocks:', e);
                 }
@@ -1332,10 +1404,32 @@ let isRunning = false;
             robotState.hold = 0;
 
             const espDuration = ESP_DURATION_TABLE[sp];
-            const animDur = (serialPort && connectionState === 'connected') ? espDuration : durationMs;
+            const isConnected = serialPort && connectionState === 'connected';
+            const animDur = (isConnected && robotProtocol === 'legacy') ? espDuration : durationMs;
+
+            if (isConnected && robotProtocol === 'ik') {
+                const targetKeys = Object.keys(targets);
+                if (targetKeys.length === 1 && targetKeys[0] === '6') {
+                    const gCmd = targets[6] > 40 ? 'G1' : 'G0';
+                    const gAngle = gCmd === 'G1' ? 80 : 0;
+                    currentGripperStatus = gCmd === 'G1' ? 'close' : 'open';
+                    robotState.g = gAngle;
+                    const animPromise = animateServosSimultaneous({ 6: gAngle }, 300, runId);
+                    await Promise.all([animPromise, sendIKCommand(gCmd, 3500)]);
+                    return;
+                }
+                if (!warnedLegacyBlockInIK) {
+                    warnedLegacyBlockInIK = true;
+                    serialLog('INFO', 'Blok sudut servo hanya simulasi 2D di firmware IK. Pakai Move IK / Polar / Reset / Gripper.');
+                    showToast('ℹ️ Firmware IK hanya mendukung XYZ, HOME, dan G0/G1 (blok sudut disimulasikan saja).');
+                }
+                await animateServosSimultaneous(targets, durationMs, runId);
+                return;
+            }
+
             const animPromise = animateServosSimultaneous(targets, animDur, runId);
 
-            if (serialPort && connectionState === 'connected') {
+            if (isConnected) {
                 const serialPromise = new Promise((resolve) => {
                     awaitingMovingAck = true;
                     serialDoneResolver = resolve;
@@ -1527,6 +1621,13 @@ let isRunning = false;
             toast.textContent = msg;
             toast.classList.add('show');
             setTimeout(() => toast.classList.remove('show'), 2500);
+            if (typeof appLog === 'function') {
+                const text = String(msg);
+                const level = (text.includes('❌') || text.includes('ERROR')) ? 'ERR'
+                    : (text.includes('⚠️') || text.includes('🛑')) ? 'WARN'
+                    : (text.includes('✅')) ? 'OK' : 'INFO';
+                appLog(level, text);
+            }
         }
 
         // ======================================================================
@@ -1552,11 +1653,40 @@ let isRunning = false;
             robotState.hold = 0;
 
             if (serialPort && connectionState === 'connected') {
-                try {
-                    await sendSerialCommand();
-                } catch(e) {
-                    console.error("Emergency stop serial error:", e);
+                if (robotProtocol === 'ik') {
+                    serialLog('INFO', 'Run dihentikan (firmware IK tidak punya perintah emergency stop).');
+                } else {
+                    try {
+                        await sendSerialCommand();
+                    } catch(e) {
+                        console.error("Emergency stop serial error:", e);
+                    }
                 }
+            }
+        }
+
+        let currentHighlightedBlockId = null;
+
+        function clearBlockHighlight() {
+            if (currentHighlightedBlockId && workspace) {
+                const prev = workspace.getBlockById(currentHighlightedBlockId);
+                if (prev && prev.getSvgRoot()) {
+                    prev.getSvgRoot().classList.remove('block-running');
+                }
+            }
+            currentHighlightedBlockId = null;
+            document.querySelectorAll('.blocklySvg .block-running').forEach(el => {
+                el.classList.remove('block-running');
+            });
+        }
+
+        function highlightBlock(id) {
+            clearBlockHighlight();
+            if (!id || !workspace || !isRunning) return;
+            const block = workspace.getBlockById(id);
+            if (block && block.getSvgRoot()) {
+                block.getSvgRoot().classList.add('block-running');
+                currentHighlightedBlockId = id;
             }
         }
 
@@ -1564,6 +1694,7 @@ let isRunning = false;
             currentRunId++;
             isRunning = false;
             awaitingMovingAck = false;
+            clearBlockHighlight();
 
             // Immediately unblock any pending serial await promise
             if (serialDoneResolver) {
@@ -1584,9 +1715,49 @@ let isRunning = false;
 
         async function mechanicalArmReset() {
             if (!isRunning) return;
-            showToast("🦾 Mechanical arm reset ke Titik 0...");
+            showToast("🦾 Mechanical arm reset ke HOME...");
+            if (serialPort && connectionState === 'connected' && robotProtocol === 'ik') {
+                const targets = { 1: 90, 2: 10, 3: 170, 4: 45, 5: 17, 6: 0 };
+                await Promise.all([
+                    animateServosSimultaneous(targets, 900, currentRunId),
+                    sendIKCommand('HOME', 5000)
+                ]);
+                return;
+            }
             const targets = { 1: 70, 2: 10, 3: 170, 4: 45, 5: 17, 6: 0 };
             await executeRobotMotion(targets, 450, 8);
+        }
+
+        async function moveIK(x, y, z, pitch = null) {
+            if (!isRunning) return;
+            const round1 = (v) => {
+                const n = Number(v);
+                return Number.isFinite(n) ? Math.round(n) : 0;
+            };
+            const xi = round1(x);
+            const yi = round1(y);
+            const zi = round1(z);
+            const hasPitch = pitch !== null && pitch !== undefined && pitch !== '' && Number.isFinite(Number(pitch));
+            const cmd = hasPitch ? `X${xi} Y${yi} Z${zi} P${round1(pitch)}` : `X${xi} Y${yi} Z${zi}`;
+
+            showToast(`🦾 IK → ${cmd}`);
+
+            if (serialPort && connectionState === 'connected' && robotProtocol === 'ik') {
+                await sendIKCommand(cmd, 6000);
+                return;
+            }
+
+            // Offline / legacy preview using polar kinematics approximation
+            const rCm = Math.sqrt(xi * xi + yi * yi) / 10;
+            const hCm = zi / 10;
+            const thDeg = Math.atan2(xi, yi) * 180 / Math.PI;
+            const kin = calculatePolarKinematics(rCm, hCm, thDeg);
+            const targets = { 1: kin.s1, 2: kin.s2, 3: kin.s3, 4: kin.s4, 5: kin.s5 };
+            if (serialPort && connectionState === 'connected') {
+                await executeRobotMotion(targets, 800, 7);
+            } else {
+                await animateServosSimultaneous(targets, 800, currentRunId);
+            }
         }
 
         async function setMechanicalArmAxes(j1, j2, j3, timeMs = 400) {
@@ -1714,6 +1885,17 @@ let isRunning = false;
         async function moveMechanicalArmPolar(r, h, theta, timeMs = 600) {
             if (!isRunning) return;
 
+            if (serialPort && connectionState === 'connected' && robotProtocol === 'ik') {
+                const rMm = (parseFloat(r) || 0) * 10;
+                const hMm = (parseFloat(h) || 0) * 10;
+                const thRad = (parseFloat(theta) || 0) * Math.PI / 180;
+                const xMm = Math.round(rMm * Math.sin(thRad));
+                const yMm = Math.round(rMm * Math.cos(thRad));
+                const zMm = Math.round(hMm);
+                await moveIK(xMm, yMm, zMm, null);
+                return;
+            }
+
             const kin = calculatePolarKinematics(r, h, theta);
             const baseAngle = kin.s1;
             const shoulderAngle = kin.s2;
@@ -1730,14 +1912,35 @@ let isRunning = false;
         async function setMechanicalGripperAngle(angle) {
             if (!isRunning) return;
             angle = Math.max(0, Math.min(180, Math.round(parseFloat(angle) || 0)));
-            currentGripperStatus = angle <= 25 ? 'open' : 'close';
+            const isClose = angle > 40;
+            currentGripperStatus = isClose ? 'close' : 'open';
+            if (serialPort && connectionState === 'connected' && robotProtocol === 'ik') {
+                const gCmd = isClose ? 'G1' : 'G0';
+                const gAng = isClose ? 80 : 0;
+                robotState.g = gAng;
+                await Promise.all([
+                    animateServosSimultaneous({ 6: gAng }, 350, currentRunId),
+                    sendIKCommand(gCmd, 3500)
+                ]);
+                return;
+            }
             await updateServo(6, angle);
         }
 
         async function setMechanicalGripperAction(action) {
             if (!isRunning) return;
             currentGripperStatus = action;
-            const angle = action === 'open' ? 0 : 60;
+            if (serialPort && connectionState === 'connected' && robotProtocol === 'ik') {
+                const gCmd = action === 'close' ? 'G1' : 'G0';
+                const gAng = action === 'close' ? 80 : 0;
+                robotState.g = gAng;
+                await Promise.all([
+                    animateServosSimultaneous({ 6: gAng }, 350, currentRunId),
+                    sendIKCommand(gCmd, 3500)
+                ]);
+                return;
+            }
+            const angle = action === 'open' ? 0 : 80;
             await updateServo(6, angle);
         }
 
@@ -1748,6 +1951,82 @@ let isRunning = false;
         async function executeMechanicalArmAction(action) {
             if (!isRunning) return;
             showToast(`🦾 Action: ${action}...`);
+
+            if (serialPort && connectionState === 'connected' && robotProtocol === 'ik') {
+                switch (action) {
+                    case 'wave':
+                        for (let i = 0; i < 2 && isRunning; i++) {
+                            await moveIK(-60, 180, 160, null);
+                            if (!isRunning) break;
+                            await moveIK(60, 180, 160, null);
+                        }
+                        if (isRunning) await moveIK(0, 200, 150, null);
+                        return;
+                    case 'nod':
+                        for (let i = 0; i < 2 && isRunning; i++) {
+                            await moveIK(0, 180, 190, null);
+                            if (!isRunning) break;
+                            await moveIK(0, 180, 120, null);
+                        }
+                        if (isRunning) await moveIK(0, 200, 150, null);
+                        return;
+                    case 'pick_up':
+                        await setMechanicalGripperAction('open');
+                        if (!isRunning) break;
+                        await moveIK(0, 180, 100, -45);
+                        if (!isRunning) break;
+                        await waitSec(0.3);
+                        await setMechanicalGripperAction('close');
+                        if (!isRunning) break;
+                        await waitSec(0.3);
+                        await moveIK(0, 200, 150, null);
+                        return;
+                    case 'put_down':
+                        await moveIK(0, 180, 100, -45);
+                        if (!isRunning) break;
+                        await waitSec(0.3);
+                        await setMechanicalGripperAction('open');
+                        if (!isRunning) break;
+                        await waitSec(0.3);
+                        await moveIK(0, 200, 150, null);
+                        return;
+                    case 'dance':
+                        for (let i = 0; i < 2 && isRunning; i++) {
+                            await moveIK(-60, 180, 140, null);
+                            if (!isRunning) break;
+                            await moveIK(60, 180, 180, null);
+                        }
+                        if (isRunning) await mechanicalArmReset();
+                        return;
+                    case 'handshake':
+                        await moveIK(0, 200, 150, null);
+                        if (!isRunning) break;
+                        for (let i = 0; i < 2 && isRunning; i++) {
+                            await moveIK(0, 200, 130, null);
+                            if (!isRunning) break;
+                            await moveIK(0, 200, 170, null);
+                        }
+                        if (isRunning) await mechanicalArmReset();
+                        return;
+                    case 'push':
+                        await moveIK(0, 160, 150, null);
+                        if (!isRunning) break;
+                        await moveIK(0, 200, 150, null);
+                        if (!isRunning) break;
+                        await mechanicalArmReset();
+                        return;
+                    case 'bow':
+                        await moveIK(0, 190, 110, -45);
+                        if (!isRunning) break;
+                        await waitSec(0.8);
+                        if (isRunning) await mechanicalArmReset();
+                        return;
+                    case 'reset':
+                    default:
+                        await mechanicalArmReset();
+                        return;
+                }
+            }
 
             switch (action) {
                 case 'wave':
@@ -1867,7 +2146,11 @@ let isRunning = false;
             if (!workspace) return;
             const myRunId = ++currentRunId;
             try {
+                // Inject highlightBlock() before every executing statement block
+                Blockly.JavaScript.STATEMENT_PREFIX = 'if (!getIsRunning()) return;\nhighlightBlock(%1);\n';
+                Blockly.JavaScript.addReservedWords('highlightBlock');
                 var code = Blockly.JavaScript.workspaceToCode(workspace);
+                Blockly.JavaScript.STATEMENT_PREFIX = null;
                 console.log("GENERATED CODE:\n" + code);
                 
                 if (!code || code.trim() === '') {
@@ -1877,28 +2160,33 @@ let isRunning = false;
 
                 isRunning = true;
                 awaitingMovingAck = false;
+                warnedLegacyBlockInIK = false;
+                clearBlockHighlight();
                 if (serialPort && connectionState === 'connected') {
-                    showToast("🚀 Menjalankan pada Robot ARM (USB)...");
+                    showToast(`🚀 Menjalankan pada Robot ARM (${robotProtocol.toUpperCase()} / USB)...`);
                 } else {
                     showToast("▶️ Menjalankan program (Mode Simulasi)...");
                 }
                 
                 const getIsRunning = () => isRunning && myRunId === currentRunId;
+                const runHighlight = (id) => {
+                    if (isRunning && myRunId === currentRunId) highlightBlock(id);
+                };
                 const evalCode = new Function(
-                    'updateServo', 'smoothServo', 'moveAllServos', 'goHomeSmooth', 'getIsRunning', 'showToast',
+                    'updateServo', 'smoothServo', 'moveAllServos', 'goHomeSmooth', 'getIsRunning', 'highlightBlock', 'showToast',
                     'savePose', 'restorePose', 'readSensor', 'playBeep',
                     'mapValue', 'ikMove2Link', 'servoOscillate', 'circularMotion',
-                    'mechanicalArmReset', 'setMechanicalArmAxes', 'setMechanicalArmSingleAxis',
+                    'mechanicalArmReset', 'moveIK', 'setMechanicalArmAxes', 'setMechanicalArmSingleAxis',
                     'moveMechanicalArmPolar', 'setMechanicalGripperAngle', 'setMechanicalGripperAction',
                     'getGripperStatus', 'executeMechanicalArmAction', 'waitSec',
                     '_timerStart', '_answer',
                     `return (async () => { try { ${code} } catch(e) { console.error("Code Error:", e); alert("Error eksekusi blok: " + e.message); } })();`
                 );
                 await evalCode(
-                    updateServo, smoothServo, moveAllServos, goHomeSmooth, getIsRunning, showToast,
+                    updateServo, smoothServo, moveAllServos, goHomeSmooth, getIsRunning, runHighlight, showToast,
                     savePose, restorePose, readSensor, playBeep,
                     mapValue, ikMove2Link, servoOscillate, circularMotion,
-                    mechanicalArmReset, setMechanicalArmAxes, setMechanicalArmSingleAxis,
+                    mechanicalArmReset, moveIK, setMechanicalArmAxes, setMechanicalArmSingleAxis,
                     moveMechanicalArmPolar, setMechanicalGripperAngle, setMechanicalGripperAction,
                     getGripperStatus, executeMechanicalArmAction, waitSec,
                     _timerStart, _answer
@@ -1907,13 +2195,16 @@ let isRunning = false;
                     showToast("✅ Program selesai dijalankan!");
                 }
             } catch (e) {
+                Blockly.JavaScript.STATEMENT_PREFIX = null;
                 console.error("Run error:", e);
                 alert("❌ Error saat membuat/menjalankan blok: " + e.message);
                 showToast("❌ Error eksekusi blok.");
             } finally {
+                Blockly.JavaScript.STATEMENT_PREFIX = null;
                 if (myRunId === currentRunId) {
                     isRunning = false;
                     awaitingMovingAck = false;
+                    clearBlockHighlight();
                     if (serialDoneResolver) {
                         const res = serialDoneResolver;
                         serialDoneResolver = null;
@@ -2703,11 +2994,17 @@ let isRunning = false;
         window.attachPolarBlockListeners = attachPolarBlockListeners;
         window.initPolarModalInteractions = initPolarModalInteractions;
 
-        // Tab switching
+        // Tab switching (Hardware / Serial / Log)
         document.addEventListener('click', (e) => {
             if (e.target.classList.contains('tab-btn')) {
+                const tab = e.target.dataset.tab;
                 document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
                 e.target.classList.add('active');
+
+                const paneMap = { hardware: 'paneHardware', serial: 'paneSerial', log: 'paneLog' };
+                document.querySelectorAll('.panel-pane').forEach(p => p.classList.remove('active'));
+                const targetPane = document.getElementById(paneMap[tab] || 'paneHardware');
+                if (targetPane) targetPane.classList.add('active');
             }
         });
 
@@ -3208,15 +3505,80 @@ let isRunning = false;
         let serialReader = null;
         let serialWriter = null;
         let serialDoneResolver = null;
+        let serialReadableClosed = null;
         let awaitingMovingAck = false;
         let firmwareEmitsMoving = false;
         let keepAliveInterval = null;
 
+        let lastSerialRxTime = 0;
+        let noResponseWarned = false;
+
+        function appendLogEntry(containerId, tag, text, color) {
+            const el = document.getElementById(containerId);
+            if (!el) return;
+            const line = document.createElement('div');
+            const t = new Date().toLocaleTimeString();
+            const safe = String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            line.innerHTML = `<span style="color:#64748b">${t}</span> <span style="color:${color};font-weight:700">${tag}</span> ${safe}`;
+            el.appendChild(line);
+            while (el.childNodes.length > 250) el.removeChild(el.firstChild);
+            el.scrollTop = el.scrollHeight;
+        }
+
+        function serialLog(dir, text) {
+            const color = dir === 'TX' ? '#60a5fa' : dir === 'RX' ? '#4ade80' : '#fbbf24';
+            appendLogEntry('serialLog', dir, text, color);
+        }
+
+        function appLog(level, text) {
+            const color = level === 'ERR' ? '#f87171'
+                : level === 'WARN' ? '#fbbf24'
+                : level === 'OK' ? '#4ade80' : '#93c5fd';
+            appendLogEntry('appLog', level, text, color);
+        }
+
+        function clearSerialLog() {
+            const el = document.getElementById('serialLog');
+            if (el) el.innerHTML = '';
+        }
+
+        function clearAppLog() {
+            const el = document.getElementById('appLog');
+            if (el) el.innerHTML = '';
+        }
+
+        async function sendQuickSerial(cmd) {
+            if (!serialPort || connectionState !== 'connected') {
+                showToast('⚠️ Hubungkan ke USB Serial terlebih dahulu.');
+                return;
+            }
+            await sendRawSerialLine(cmd, 'TX');
+        }
+
+        window.clearSerialLog = clearSerialLog;
+        window.clearAppLog = clearAppLog;
+        window.sendQuickSerial = sendQuickSerial;
+
+        function updateProtocolBadge() {
+            const badge = document.getElementById('protocolBadge');
+            if (!badge) return;
+            if (robotProtocol === 'ik') {
+                badge.textContent = 'IK';
+                badge.style.background = '#dbeafe';
+                badge.style.color = '#1d4ed8';
+            } else {
+                badge.textContent = 'CSV';
+                badge.style.background = '#fef3c7';
+                badge.style.color = '#b45309';
+            }
+        }
+
         function startKeepAlive() {
-            if (keepAliveInterval) clearInterval(keepAliveInterval);
+            stopKeepAlive();
+            if (robotProtocol !== 'legacy') return;
             keepAliveInterval = setInterval(() => {
-                if (serialPort && connectionState === 'connected' && !isRunning) {
-                    sendSerialCommand();
+                if (serialPort && connectionState === 'connected' && !isRunning && robotProtocol === 'legacy') {
+                    sendSerialCommand(true);
                 }
             }, 500);
         }
@@ -3239,18 +3601,32 @@ let isRunning = false;
             }
 
             try {
+                // Tutup koneksi lama dulu kalau masih ada (hindari error "port already open")
+                if (serialPort) {
+                    await disconnectDevice();
+                }
+
                 // Request port from user
                 serialPort = await navigator.serial.requestPort();
                 
-                // Open the port at 115200 baud
+                // Open the port at 115200 baud (sama dengan Serial.begin(115200))
                 await serialPort.open({ baudRate: 115200 });
+                serialLog('INFO', 'Port dibuka @115200');
                 
-                // Fix for ESP32/Arduino getting stuck in reset mode due to DTR/RTS signals
+                // Reset ESP32 ke mode RUN (bukan mode download):
+                // IO0 dilepas (DTR=false), EN ditarik sebentar (RTS=true) lalu dilepas
+                robotProtocol = 'ik';
+                updateProtocolBadge();
                 try {
+                    await serialPort.setSignals({ dataTerminalReady: false, requestToSend: true });
+                    await new Promise(r => setTimeout(r, 120));
                     await serialPort.setSignals({ dataTerminalReady: false, requestToSend: false });
+                    serialLog('INFO', 'ESP32 di-reset, menunggu respon firmware...');
                 } catch(e) {
                     console.warn("SetSignals not supported on this device, ignoring.");
                 }
+                lastSerialRxTime = 0;
+                noResponseWarned = false;
                 
                 connectionState = 'connected';
                 connectedMethod = 'Serial (USB)';
@@ -3258,23 +3634,53 @@ let isRunning = false;
                 updateConnectionUI();
                 showToast('✅ Terhubung ke Robot via USB Serial!');
 
-                // Start keep-alive like in the Python script
-                startKeepAlive();
-
-                // Start listening to the port
+                // Start listening to the port first
                 readSerialData();
+
+                // Beri waktu ESP32 booting (~1.5 detik) sebelum siap mengirim perintah
+                await new Promise(r => setTimeout(r, 1500));
+
+                // Keep-alive CSV hanya untuk firmware lama (tidak dikirim ke firmware IK)
+                if (robotProtocol === 'legacy') {
+                    startKeepAlive();
+                } else {
+                    serialLog('INFO', 'Mode IK siap (contoh: X0 Y200 Z150, HOME, G0, G1)');
+                }
+
+                // Cek apakah robot membalas
+                setTimeout(() => {
+                    if (connectionState === 'connected' && serialPort && lastSerialRxTime === 0) {
+                        serialLog('INFO', 'Belum ada balasan dari ESP32!');
+                        showToast('⚠️ ESP32 belum membalas. Cek port COM yang dipilih / tutup Serial Monitor Arduino IDE.');
+                    }
+                }, 2500);
 
             } catch (error) {
                 console.error("Serial connection error:", error);
-                showToast("❌ Gagal terhubung ke Serial: " + error.message);
-                disconnectDevice();
+                const msg = error && error.message ? error.message : String(error);
+                serialLog('INFO', 'Gagal connect: ' + msg);
+                if (msg.toLowerCase().includes('failed to open serial port') || msg.toLowerCase().includes('access denied')) {
+                    serialLog('INFO', 'COM3 sedang dipakai aplikasi lain. Tutup Serial Monitor Arduino IDE / tab web lain yang connect ke COM3.');
+                    showToast('❌ COM3 sedang dipakai aplikasi lain! Tutup Serial Monitor Arduino IDE dulu.');
+                } else {
+                    showToast("❌ Gagal terhubung ke Serial: " + msg);
+                }
+                if (serialPort && serialPort.readable) {
+                    await disconnectDevice();
+                } else {
+                    serialPort = null;
+                    connectionState = 'disconnected';
+                    connectedMethod = null;
+                    connectedInfo = {};
+                    updateConnectionUI();
+                }
             }
         }
 
         async function readSerialData() {
             try {
                 const textDecoder = new TextDecoderStream();
-                const readableStreamClosed = serialPort.readable.pipeTo(textDecoder.writable);
+                serialReadableClosed = serialPort.readable.pipeTo(textDecoder.writable).catch(() => {});
                 serialReader = textDecoder.readable.getReader();
 
                 let buffer = "";
@@ -3292,13 +3698,66 @@ let isRunning = false;
                             line = line.trim();
                             if (line) {
                                 console.log("[Robot] " + line);
-                                if (line === "MOVING") {
+                                lastSerialRxTime = performance.now();
+
+                                // Auto-detect firmware protocol
+                                if (line.includes('ROBOT ARM 6-DOF IK') || line.includes('Format Perintah Serial') || line.includes('Target XYZ(') || line.startsWith('ESP32: DONE')) {
+                                    if (robotProtocol !== 'ik') {
+                                        robotProtocol = 'ik';
+                                        stopKeepAlive();
+                                        updateProtocolBadge();
+                                    }
+                                } else if (line === 'READY' || line === 'MOVING') {
+                                    if (robotProtocol !== 'legacy') {
+                                        robotProtocol = 'legacy';
+                                        updateProtocolBadge();
+                                        if (!isRunning) startKeepAlive();
+                                    }
+                                }
+
+                                // Log RX lines clearly (suppress idle legacy MOVING/DONE spam)
+                                if (robotProtocol === 'ik' || (line !== 'MOVING' && line !== 'DONE') || isRunning) {
+                                    serialLog('RX', line);
+                                }
+
+                                // Parse real angles reported by IK firmware: Sudut [B:90.0, S:43.1, E:178.9, WP:170.9]
+                                const angleMatch = line.match(/\[B:([-\d.]+),\s*S:([-\d.]+),\s*E:([-\d.]+),\s*WP:([-\d.]+)\]/i);
+                                if (angleMatch) {
+                                    const b = Math.round(parseFloat(angleMatch[1]));
+                                    const s = Math.round(parseFloat(angleMatch[2]));
+                                    const e = Math.round(parseFloat(angleMatch[3]));
+                                    const wp = Math.round(parseFloat(angleMatch[4]));
+                                    if ([b, s, e, wp].every(Number.isFinite)) {
+                                        robotState.b = b; robotState.s = s; robotState.e = e; robotState.wp = wp;
+                                        updateServoUI(1, b);
+                                        updateServoUI(2, s);
+                                        updateServoUI(3, e);
+                                        updateServoUI(4, wp);
+                                    }
+                                }
+
+                                // Handle completion / errors
+                                if (line === 'MOVING') {
                                     firmwareEmitsMoving = true;
                                     awaitingMovingAck = false;
-                                } else if (line === "DONE" && serialDoneResolver && (!firmwareEmitsMoving || !awaitingMovingAck)) {
+                                } else if (line === 'ESP32: DONE' && serialDoneResolver) {
                                     const res = serialDoneResolver;
                                     serialDoneResolver = null;
+                                    awaitingMovingAck = false;
                                     res();
+                                } else if (line === 'DONE' && serialDoneResolver && (robotProtocol === 'ik' || !firmwareEmitsMoving || !awaitingMovingAck)) {
+                                    const res = serialDoneResolver;
+                                    serialDoneResolver = null;
+                                    awaitingMovingAck = false;
+                                    res();
+                                } else if (line.startsWith('ERROR:') || line.includes('Format tidak dikenal')) {
+                                    showToast('⚠️ ' + line);
+                                    if (serialDoneResolver) {
+                                        const res = serialDoneResolver;
+                                        serialDoneResolver = null;
+                                        awaitingMovingAck = false;
+                                        res();
+                                    }
                                 }
                             }
                         }
@@ -3315,31 +3774,102 @@ let isRunning = false;
         }
 
         let isWritingSerial = false;
-        async function sendSerialCommand() {
+        async function sendRawSerialLine(line, label = 'TX') {
             if (!serialPort || !serialPort.writable) {
-                return;
+                serialLog('INFO', 'Port tidak bisa ditulis (belum terhubung)');
+                return false;
             }
-
-            // Tunggu jika sedang ada proses pengiriman serial sebelumnya agar tidak bentrok
             let waitCount = 0;
-            while (isWritingSerial && waitCount < 50) {
+            while (isWritingSerial && waitCount < 100) {
                 await new Promise(r => setTimeout(r, 10));
                 waitCount++;
             }
-
-            const command = `${robotState.b},${robotState.s},${robotState.e},${robotState.wp},${robotState.wr},${robotState.g},${robotState.sp},${robotState.hold}\n`;
-            
+            let writer = null;
             try {
                 isWritingSerial = true;
                 const textEncoder = new TextEncoder();
-                const writer = serialPort.writable.getWriter();
-                await writer.write(textEncoder.encode(command));
-                writer.releaseLock();
+                writer = serialPort.writable.getWriter();
+                await writer.write(textEncoder.encode(String(line).trim() + '\n'));
+                if (label) serialLog(label, String(line).trim());
+                return true;
             } catch (error) {
                 console.error("Write error:", error);
+                serialLog('INFO', 'Gagal kirim: ' + error.message);
+                return false;
             } finally {
+                if (writer) {
+                    try { writer.releaseLock(); } catch (e) {}
+                }
                 isWritingSerial = false;
             }
+        }
+
+        async function sendIKCommand(cmdLine, timeoutMs = 4500) {
+            if (!serialPort || connectionState !== 'connected') return;
+            awaitingMovingAck = false;
+            const donePromise = new Promise((resolve) => {
+                serialDoneResolver = resolve;
+                setTimeout(() => {
+                    if (serialDoneResolver === resolve) {
+                        serialDoneResolver = null;
+                        resolve();
+                    }
+                }, timeoutMs);
+            });
+            const ok = await sendRawSerialLine(cmdLine, 'TX');
+            if (!ok) {
+                if (serialDoneResolver) {
+                    const res = serialDoneResolver;
+                    serialDoneResolver = null;
+                    res();
+                }
+                return;
+            }
+            await donePromise;
+        }
+
+        async function sendManualSerialCommand() {
+            const input = document.getElementById('serialManualCmd');
+            if (!input) return;
+            const cmd = input.value.trim();
+            if (!cmd) return;
+            if (!serialPort || connectionState !== 'connected') {
+                showToast('⚠️ Hubungkan ke USB Serial terlebih dahulu.');
+                return;
+            }
+            await sendRawSerialLine(cmd, 'TX');
+            input.value = '';
+        }
+        window.sendManualSerialCommand = sendManualSerialCommand;
+
+        async function sendSerialCommand(isKeepAlive = false) {
+            if (robotProtocol === 'ik') {
+                return;
+            }
+            if (!serialPort || !serialPort.writable) {
+                if (!isKeepAlive) serialLog('INFO', 'Port tidak bisa ditulis (writable = null)');
+                return;
+            }
+
+            // Keep-alive dilewati jika ada pengiriman lain yang sedang berjalan
+            if (isKeepAlive && isWritingSerial) return;
+
+            // Pastikan semua nilai integer valid (firmware lama pakai sscanf "%d,..." == 8)
+            const defaults = { b: 70, s: 10, e: 170, wp: 45, wr: 17, g: 0, sp: 5, hold: 0 };
+            const toInt = (key, min, max) => {
+                let v = Math.round(Number(robotState[key]));
+                if (!Number.isFinite(v)) v = defaults[key];
+                v = Math.max(min, Math.min(max, v));
+                robotState[key] = v;
+                return v;
+            };
+            const command = [
+                toInt('b', 0, 180), toInt('s', 0, 180), toInt('e', 0, 180),
+                toInt('wp', 0, 180), toInt('wr', 0, 180), toInt('g', 0, 180),
+                toInt('sp', 1, 10), toInt('hold', 0, 60000)
+            ].join(',');
+
+            await sendRawSerialLine(command, isKeepAlive ? null : 'TX');
         }
 
         function simulateConnection(method, target) {
@@ -3358,21 +3888,27 @@ let isRunning = false;
         }
 
         async function disconnectDevice() {
+            stopKeepAlive();
             if (serialPort) {
                 try {
                     if (serialReader) {
-                        await serialReader.cancel();
+                        await serialReader.cancel().catch(() => {});
                         serialReader = null;
+                    }
+                    if (serialReadableClosed) {
+                        await serialReadableClosed;
+                        serialReadableClosed = null;
                     }
                     if (serialWriter) {
                         serialWriter.releaseLock();
                         serialWriter = null;
                     }
                     await serialPort.close();
-                    serialPort = null;
                 } catch (e) {
                     console.error("Error closing serial port:", e);
                 }
+                serialPort = null;
+                serialLog('INFO', 'Port ditutup');
             }
             connectionState = 'disconnected';
             connectedMethod = null;
@@ -3668,6 +4204,25 @@ Event.register_start(on_start_event)`;
                 // --- MECHANICAL ARM (uCode / Scratch style) ---
                 case 'arm_mech_reset': {
                     code = `${pad}Event.arm_reset()\n`;
+                    code += chainToPython(block.getNextBlock(), indent, imports);
+                    break;
+                }
+
+                case 'arm_ik_move_xyz': {
+                    const x = valueToPython(block, 'X', imports) || '0';
+                    const y = valueToPython(block, 'Y', imports) || '200';
+                    const z = valueToPython(block, 'Z', imports) || '150';
+                    code = `${pad}Event.move_xyz(x=${x}, y=${y}, z=${z})\n`;
+                    code += chainToPython(block.getNextBlock(), indent, imports);
+                    break;
+                }
+
+                case 'arm_ik_move_xyzp': {
+                    const x = valueToPython(block, 'X', imports) || '0';
+                    const y = valueToPython(block, 'Y', imports) || '180';
+                    const z = valueToPython(block, 'Z', imports) || '100';
+                    const p = valueToPython(block, 'P', imports) || '-90';
+                    code = `${pad}Event.move_xyz(x=${x}, y=${y}, z=${z}, pitch=${p})\n`;
                     code += chainToPython(block.getNextBlock(), indent, imports);
                     break;
                 }

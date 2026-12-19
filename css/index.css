@@ -429,6 +429,128 @@ header {
     flex-direction: column;
     gap: 10px;
     overflow-y: auto;
+    min-height: 0;
+}
+
+.panel-pane {
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+}
+
+.panel-pane.active {
+    display: flex;
+}
+
+.console-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 0;
+}
+
+.protocol-badge {
+    background: #dbeafe;
+    color: #1d4ed8;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 999px;
+    margin-left: 6px;
+}
+
+.console-header-btn {
+    border: none;
+    background: #eef2f8;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+
+.console-header-btn:hover {
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.serial-quick-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.serial-quick-btns button {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #334155;
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+
+.serial-quick-btns button:hover {
+    background: #e0ecff;
+    border-color: #4C97FF;
+    color: #1d4ed8;
+}
+
+.console-box {
+    flex: 1;
+    min-height: 180px;
+    overflow-y: auto;
+    background: #0f172a;
+    color: #cbd5e1;
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.55;
+    padding: 8px 10px;
+    border-radius: 10px;
+    word-break: break-word;
+}
+
+.serial-input-row {
+    display: flex;
+    gap: 6px;
+}
+
+.serial-input-row input {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    outline: none;
+}
+
+.serial-input-row input:focus {
+    border-color: #4C97FF;
+    box-shadow: 0 0 0 2px rgba(76, 151, 255, 0.18);
+}
+
+.serial-input-row button {
+    border: none;
+    background: #4C97FF;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 7px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.serial-input-row button:hover {
+    background: #3b82f6;
 }
 
 /* Live 2D Robotic Arm Visual Stage */
@@ -616,6 +738,22 @@ header {
 
 .blocklyMainBackground {
     fill: #f8fafd !important;
+}
+
+/* ===== ACTIVE RUNNING BLOCK GLOW (Scratch-style) ===== */
+@keyframes runningBlockGlow {
+    0%, 100% {
+        filter: drop-shadow(0 0 6px rgba(255, 214, 0, 0.95)) drop-shadow(0 0 14px rgba(255, 152, 0, 0.75));
+    }
+    50% {
+        filter: drop-shadow(0 0 12px rgba(255, 234, 0, 1)) drop-shadow(0 0 24px rgba(255, 145, 0, 0.95));
+    }
+}
+
+.blocklySvg .block-running > .blocklyPath {
+    stroke: #ffea00 !important;
+    stroke-width: 4px !important;
+    animation: runningBlockGlow 0.9s ease-in-out infinite;
 }
 
 .blocklyFlyout {

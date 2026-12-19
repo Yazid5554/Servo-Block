@@ -22,7 +22,7 @@
     <script src="https://unpkg.com/blockly/msg/en.js"></script>
 
     <!-- Styles -->
-    <link rel="stylesheet" href="css/index.css?v=4">
+    <link rel="stylesheet" href="css/index.css?v=6">
 
 </head>
 
@@ -132,49 +132,81 @@ Event.register_start(on_start_event)</code></pre>
             </div>
 
             <div class="stage-view">
-                <!-- Hardware Connection Area -->
-                <div class="hw-connection-area" id="hwConnArea">
-                    <div class="hw-conn-header">
-                        <div class="hw-conn-status">
-                            <div class="hw-conn-dot" id="connDot"></div>
-                            <span id="connStatusText">Disconnected</span>
+                <!-- TAB 1: HARDWARE -->
+                <div class="panel-pane active" id="paneHardware">
+                    <!-- Hardware Connection Area -->
+                    <div class="hw-connection-area" id="hwConnArea">
+                        <div class="hw-conn-header">
+                            <div class="hw-conn-status">
+                                <div class="hw-conn-dot" id="connDot"></div>
+                                <span id="connStatusText">Disconnected</span>
+                            </div>
+                            <button class="hw-connect-btn" id="hwConnectBtn" onclick="openConnModal()">
+                                🔌 Connect
+                            </button>
                         </div>
-                        <button class="hw-connect-btn" id="hwConnectBtn" onclick="openConnModal()">
-                            🔌 Connect
+                        <div class="hw-device-info" id="hwDeviceInfo" style="display:none">
+                            <div class="hw-device-icon">🤖</div>
+                            <div>
+                                <div class="hw-device-name" id="deviceName">POLMIND ARM</div>
+                                <div class="hw-device-type" id="deviceType">Not connected</div>
+                            </div>
+                            <button class="hw-device-refresh" id="deviceRefresh" onclick="refreshConnection()"
+                                title="Refresh">🔄</button>
+                        </div>
+                        <button class="hw-add-btn" onclick="openConnModal()">
+                            ＋ Add hardware
                         </button>
                     </div>
-                    <div class="hw-device-info" id="hwDeviceInfo" style="display:none">
-                        <div class="hw-device-icon">🤖</div>
-                        <div>
-                            <div class="hw-device-name" id="deviceName">POLMIND ARM</div>
-                            <div class="hw-device-type" id="deviceType">Not connected</div>
+
+                    <!-- 2D Robotic Arm Visual Stage -->
+                    <div class="stage-arm-container" title="Robot Arm Live Simulation">
+                        <svg id="stageArmSvg" viewBox="0 0 280 180" preserveAspectRatio="xMidYMid meet"></svg>
+                    </div>
+
+                    <div class="section-title" style="margin-top:10px">Realtime Servo Status</div>
+                    <div class="arm-visualizer">
+                        <div class="servo-status-item"><span>🔵 Servo 1 (Base)</span> <strong id="stat-1">70°</strong></div>
+                        <div class="servo-status-item"><span>🟢 Servo 2 (Shoulder)</span> <strong id="stat-2">10°</strong>
                         </div>
-                        <button class="hw-device-refresh" id="deviceRefresh" onclick="refreshConnection()"
-                            title="Refresh">🔄</button>
+                        <div class="servo-status-item"><span>🟡 Servo 3 (Elbow)</span> <strong id="stat-3">170°</strong>
+                        </div>
+                        <div class="servo-status-item"><span>🟠 Servo 4 (Wrist P)</span> <strong id="stat-4">45°</strong>
+                        </div>
+                        <div class="servo-status-item"><span>🔴 Servo 5 (Wrist R)</span> <strong id="stat-5">17°</strong>
+                        </div>
+                        <div class="servo-status-item"><span>🟣 Servo 6 (Gripper)</span> <strong id="stat-6">0°</strong>
+                        </div>
                     </div>
-                    <button class="hw-add-btn" onclick="openConnModal()">
-                        ＋ Add hardware
-                    </button>
                 </div>
 
-                <!-- 2D Robotic Arm Visual Stage -->
-                <div class="stage-arm-container" title="Robot Arm Live Simulation">
-                    <svg id="stageArmSvg" viewBox="0 0 280 180" preserveAspectRatio="xMidYMid meet"></svg>
+                <!-- TAB 2: SERIAL MONITOR -->
+                <div class="panel-pane" id="paneSerial">
+                    <div class="section-title console-header">
+                        <span>Serial Monitor <span id="protocolBadge" class="protocol-badge">IK</span></span>
+                        <button class="console-header-btn" onclick="clearSerialLog()">Clear</button>
+                    </div>
+                    <div class="serial-quick-btns">
+                        <button onclick="sendQuickSerial('HOME')">HOME</button>
+                        <button onclick="sendQuickSerial('X0 Y200 Z150')">X0 Y200 Z150</button>
+                        <button onclick="sendQuickSerial('G0')">G0</button>
+                        <button onclick="sendQuickSerial('G1')">G1</button>
+                    </div>
+                    <div id="serialLog" class="console-box"></div>
+                    <div class="serial-input-row">
+                        <input id="serialManualCmd" type="text" placeholder="X0 Y200 Z150 / HOME / G0 / G1"
+                            onkeydown="if(event.key==='Enter')sendManualSerialCommand()">
+                        <button onclick="sendManualSerialCommand()">Send</button>
+                    </div>
                 </div>
 
-                <div class="section-title" style="margin-top:10px">Realtime Servo Status</div>
-                <div class="arm-visualizer">
-                    <div class="servo-status-item"><span>🔵 Servo 1 (Base)</span> <strong id="stat-1">70°</strong></div>
-                    <div class="servo-status-item"><span>🟢 Servo 2 (Shoulder)</span> <strong id="stat-2">10°</strong>
+                <!-- TAB 3: PROGRAM LOG -->
+                <div class="panel-pane" id="paneLog">
+                    <div class="section-title console-header">
+                        <span>Activity Log</span>
+                        <button class="console-header-btn" onclick="clearAppLog()">Clear</button>
                     </div>
-                    <div class="servo-status-item"><span>🟡 Servo 3 (Elbow)</span> <strong id="stat-3">170°</strong>
-                    </div>
-                    <div class="servo-status-item"><span>🟠 Servo 4 (Wrist P)</span> <strong id="stat-4">45°</strong>
-                    </div>
-                    <div class="servo-status-item"><span>🔴 Servo 5 (Wrist R)</span> <strong id="stat-5">17°</strong>
-                    </div>
-                    <div class="servo-status-item"><span>🟣 Servo 6 (Gripper)</span> <strong id="stat-6">0°</strong>
-                    </div>
+                    <div id="appLog" class="console-box"></div>
                 </div>
             </div>
 
@@ -464,24 +496,63 @@ Event.register_start(on_start_event)</code></pre>
             <block type="control_forever"></block>
         </category>
 
-        <!-- MOTION (Robot ARM Movements) -->
+        <!-- MOTION (Robot ARM Movements - IK Firmware Compatible) -->
         <category name="Motion" colour="#4C97FF">
             <label text="Robot ARM Control"></label>
             <block type="arm_mech_reset"></block>
+            <block type="arm_ik_move_xyz">
+                <value name="X">
+                    <shadow type="math_number">
+                        <field name="NUM">0</field>
+                    </shadow>
+                </value>
+                <value name="Y">
+                    <shadow type="math_number">
+                        <field name="NUM">200</field>
+                    </shadow>
+                </value>
+                <value name="Z">
+                    <shadow type="math_number">
+                        <field name="NUM">150</field>
+                    </shadow>
+                </value>
+            </block>
+            <block type="arm_ik_move_xyzp">
+                <value name="X">
+                    <shadow type="math_number">
+                        <field name="NUM">0</field>
+                    </shadow>
+                </value>
+                <value name="Y">
+                    <shadow type="math_number">
+                        <field name="NUM">180</field>
+                    </shadow>
+                </value>
+                <value name="Z">
+                    <shadow type="math_number">
+                        <field name="NUM">100</field>
+                    </shadow>
+                </value>
+                <value name="P">
+                    <shadow type="math_number">
+                        <field name="NUM">-90</field>
+                    </shadow>
+                </value>
+            </block>
             <block type="arm_mech_move_polar">
                 <value name="R">
                     <shadow type="math_number">
-                        <field name="NUM">24</field>
+                        <field name="NUM">20</field>
                     </shadow>
                 </value>
                 <value name="H">
                     <shadow type="math_number">
-                        <field name="NUM">10</field>
+                        <field name="NUM">15</field>
                     </shadow>
                 </value>
                 <value name="THETA">
                     <shadow type="math_number">
-                        <field name="NUM">90</field>
+                        <field name="NUM">0</field>
                     </shadow>
                 </value>
                 <value name="TIME">
@@ -490,126 +561,21 @@ Event.register_start(on_start_event)</code></pre>
                     </shadow>
                 </value>
             </block>
-            <block type="arm_mech_set_axes">
-                <value name="JOINT1">
-                    <shadow type="math_number">
-                        <field name="NUM">90</field>
-                    </shadow>
-                </value>
-                <value name="JOINT2">
-                    <shadow type="math_number">
-                        <field name="NUM">90</field>
-                    </shadow>
-                </value>
-                <value name="JOINT3">
-                    <shadow type="math_number">
-                        <field name="NUM">90</field>
-                    </shadow>
-                </value>
-                <value name="TIME">
-                    <shadow type="math_number">
-                        <field name="NUM">400</field>
-                    </shadow>
-                </value>
-            </block>
-            <block type="arm_mech_set_single_axis">
-                <field name="JOINT">1</field>
-                <value name="ANGLE">
-                    <shadow type="math_number">
-                        <field name="NUM">90</field>
-                    </shadow>
-                </value>
-                <value name="TIME">
-                    <shadow type="math_number">
-                        <field name="NUM">400</field>
-                    </shadow>
-                </value>
-            </block>
 
             <label text="Gripper Control"></label>
-            <block type="arm_mech_set_gripper_angle">
-                <value name="ANGLE">
-                    <shadow type="math_number">
-                        <field name="NUM">40</field>
-                    </shadow>
-                </value>
-            </block>
             <block type="arm_mech_gripper_action">
                 <field name="ACTION">open</field>
-            </block>
-            <block type="arm_mech_gripper_status">
-                <field name="STATUS">open</field>
             </block>
 
             <label text="Preset Actions"></label>
             <block type="arm_mech_select_actions">
                 <field name="ACTION">wave</field>
             </block>
-
-            <label text="Individual &amp; Multi-Servo"></label>
-            <block type="arm_move_smooth">
-                <field name="SERVO_ID">1</field>
-                <value name="ANGLE">
-                    <shadow type="math_number">
-                        <field name="NUM">90</field>
-                    </shadow>
-                </value>
-                <value name="SPEED">
-                    <shadow type="math_number">
-                        <field name="NUM">50</field>
-                    </shadow>
-                </value>
-            </block>
-            <block type="arm_set_servo">
-                <field name="SERVO_ID">1</field>
-                <value name="ANGLE">
-                    <shadow type="math_number">
-                        <field name="NUM">90</field>
-                    </shadow>
-                </value>
-            </block>
-            <block type="arm_set_all_servos">
-                <value name="S1">
-                    <shadow type="math_number">
-                        <field name="NUM">90</field>
-                    </shadow>
-                </value>
-                <value name="S2">
-                    <shadow type="math_number">
-                        <field name="NUM">90</field>
-                    </shadow>
-                </value>
-                <value name="S3">
-                    <shadow type="math_number">
-                        <field name="NUM">90</field>
-                    </shadow>
-                </value>
-                <value name="S4">
-                    <shadow type="math_number">
-                        <field name="NUM">90</field>
-                    </shadow>
-                </value>
-                <value name="S5">
-                    <shadow type="math_number">
-                        <field name="NUM">90</field>
-                    </shadow>
-                </value>
-                <value name="S6">
-                    <shadow type="math_number">
-                        <field name="NUM">40</field>
-                    </shadow>
-                </value>
-                <value name="SPEED">
-                    <shadow type="math_number">
-                        <field name="NUM">50</field>
-                    </shadow>
-                </value>
-            </block>
         </category>
     </xml>
 
     <input type="file" id="fileLoader" accept=".xml,.ucdx" style="display: none;" onchange="handleFileSelect(event)">
-    <script src="js/robot_arm_studio.js?v=5servo_final_v4"></script>
+    <script src="js/robot_arm_studio.js?v=tabs_1"></script>
 </body>
 
 </html>
