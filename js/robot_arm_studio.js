@@ -348,6 +348,44 @@ let isRunning = false;
                 return `await mechanicalArmReset();\n`;
             };
 
+            // 1a. Unified IK 6-DOF XYZ block (sesuai spesifikasi dosen)
+            Blockly.Blocks['arm_ik_6dof_xyz'] = {
+                init: function() {
+                    this.appendDummyInput().appendField("📐 IK 6-DOF XYZ:  X");
+                    this.appendValueInput("X").setCheck("Number");
+                    this.appendDummyInput().appendField("Y");
+                    this.appendValueInput("Y").setCheck("Number");
+                    this.appendDummyInput().appendField("Z");
+                    this.appendValueInput("Z").setCheck("Number");
+                    this.appendDummyInput()
+                        .appendField("mm")
+                        .appendField(new Blockly.FieldDropdown([
+                            ["Auto-Pitch", "auto"],
+                            ["Manual Pitch", "manual"]
+                        ]), "PITCH_MODE")
+                        .appendField("P");
+                    this.appendValueInput("P").setCheck("Number");
+                    this.appendDummyInput().appendField("° durasi");
+                    this.appendValueInput("TIME").setCheck("Number");
+                    this.appendDummyInput().appendField("ms");
+                    this.setInputsInline(true);
+                    this.setPreviousStatement(true, null);
+                    this.setNextStatement(true, null);
+                    this.setColour('#4C97FF');
+                    this.setTooltip("X(+): Kanan | X(-): Kiri | Y(+): Depan/menjauh | Z(+): Atas | Z(-): Bawah. Auto-Pitch mengabaikan P; Manual Pitch mengirim P. durasi = waktu minimum langkah (ms).");
+                }
+            };
+            Blockly.JavaScript.forBlock['arm_ik_6dof_xyz'] = function(block) {
+                var x = Blockly.JavaScript.valueToCode(block, 'X', Blockly.JavaScript.ORDER_ATOMIC) || '0';
+                var y = Blockly.JavaScript.valueToCode(block, 'Y', Blockly.JavaScript.ORDER_ATOMIC) || '200';
+                var z = Blockly.JavaScript.valueToCode(block, 'Z', Blockly.JavaScript.ORDER_ATOMIC) || '150';
+                var mode = block.getFieldValue('PITCH_MODE') || 'auto';
+                var p = Blockly.JavaScript.valueToCode(block, 'P', Blockly.JavaScript.ORDER_ATOMIC) || '0';
+                var t = Blockly.JavaScript.valueToCode(block, 'TIME', Blockly.JavaScript.ORDER_ATOMIC) || '1000';
+                var pitchArg = mode === 'manual' ? p : 'null';
+                return `await moveIK(${x}, ${y}, ${z}, ${pitchArg}, ${t});\n`;
+            };
+
             // 1b. Move IK: X Y Z (mm), capit mendatar / auto pitch
             Blockly.Blocks['arm_ik_move_xyz'] = {
                 init: function() {
@@ -362,7 +400,7 @@ let isRunning = false;
                     this.setPreviousStatement(true, null);
                     this.setNextStatement(true, null);
                     this.setColour('#4C97FF');
-                    this.setTooltip("Gerakkan robot arm ke koordinat (X, Y, Z) mm — format: X0 Y200 Z150");
+                    this.setTooltip("X(+): Kanan | X(-): Kiri | Y(+): Depan/menjauh | Z(+): Atas | Z(-): Bawah — format: X0 Y200 Z150");
                 }
             };
             Blockly.JavaScript.forBlock['arm_ik_move_xyz'] = function(block) {
@@ -388,7 +426,7 @@ let isRunning = false;
                     this.setPreviousStatement(true, null);
                     this.setNextStatement(true, null);
                     this.setColour('#4C97FF');
-                    this.setTooltip("Gerakkan robot arm ke (X, Y, Z) mm dengan sudut capit P° — contoh: X-50 Y180 Z50 P-90");
+                    this.setTooltip("X(+): Kanan | X(-): Kiri | Y(+): Depan/menjauh | Z(+): Atas | Z(-): Bawah — contoh: X-50 Y180 Z50 P-90");
                 }
             };
             Blockly.JavaScript.forBlock['arm_ik_move_xyzp'] = function(block) {
@@ -1051,7 +1089,7 @@ let isRunning = false;
             resizeBlockly();
 
             // Auto restore workspace (with one-time upgrade to IK demo starter)
-            const DEFAULT_WORKSPACE_VER = 'ik_demo_v1';
+            const DEFAULT_WORKSPACE_VER = 'ik_demo_v3';
             try {
                 const ver = localStorage.getItem('polmind_default_ver');
                 const saved = localStorage.getItem('polmind_robot_arm_workspace');
@@ -1075,47 +1113,63 @@ let isRunning = false;
                     }
                     return `<block type="${head.type}"${head.attrs || ''}>${head.fields || ''}${head.values || ''}${nextXml}</block>`;
                 };
-                const ik = (x, y, z) => ({
-                    type: 'arm_ik_move_xyz',
-                    values: numShadow('X', x) + numShadow('Y', y) + numShadow('Z', z)
+                const ik6 = (x, y, z, dur = 1000, mode = 'auto', p = 0) => ({
+                    type: 'arm_ik_6dof_xyz',
+                    fields: `<field name="PITCH_MODE">${mode}</field>`,
+                    values: numShadow('X', x) + numShadow('Y', y) + numShadow('Z', z) + numShadow('P', p) + numShadow('TIME', dur)
+                });
+                const polar = (r, h, th, time = 600) => ({
+                    type: 'arm_mech_move_polar',
+                    values: numShadow('R', r) + numShadow('H', h) + numShadow('THETA', th) + numShadow('TIME', time)
+                });
+                const action = (act) => ({
+                    type: 'arm_mech_select_actions',
+                    fields: `<field name="ACTION">${act}</field>`
                 });
                 const wait = (sec) => ({
                     type: 'control_wait',
                     values: numShadow('DURATION', sec)
                 });
-                const grip = (action) => ({
+                const grip = (act) => ({
                     type: 'arm_mech_gripper_action',
-                    fields: `<field name="ACTION">${action}</field>`
+                    fields: `<field name="ACTION">${act}</field>`
                 });
                 const reset = () => ({ type: 'arm_mech_reset' });
 
                 const demoProgram = [
+                    // Babak 1: Startup & Sapaan (HOME + Gripper + Preset Wave)
                     { type: 'event_whenflagclicked', attrs: ' x="60" y="40"' },
                     reset(),
                     grip('open'),
-                    wait(0.5),
-                    ik(0, 200, 150),
-                    wait(0.5),
+                    wait(0.3),
+                    action('wave'),
+                    // Babak 2: Wide 81° Figure-8 Radar Sweep pakai IK 6-DOF XYZ (r ≈ 200 mm, Z = 150-170 mm)
                     {
                         type: 'control_repeat',
                         values: numShadow('TIMES', 2),
                         body: [
-                            ik(-60, 190, 150),
-                            wait(0.3),
-                            grip('close'),
-                            ik(-60, 180, 170),
-                            ik(60, 180, 170),
-                            ik(60, 190, 150),
-                            wait(0.3),
-                            grip('open')
+                            ik6(-130, 152, 160, 1200),
+                            ik6(0, 200, 170, 1000),
+                            ik6(130, 152, 160, 1200),
+                            ik6(0, 200, 150, 1000)
                         ]
                     },
-                    ik(0, 200, 170),
-                    wait(0.4),
+                    // Babak 3: Pick & Place Kiri -> Kanan (IK 6-DOF XYZ + Gripper)
+                    ik6(-90, 178, 170, 1000),
+                    ik6(-90, 178, 150, 1000),
                     grip('close'),
-                    wait(0.3),
+                    wait(0.2),
+                    ik6(-90, 178, 170, 1000),
+                    ik6(90, 178, 170, 1200),
+                    ik6(90, 178, 150, 1000),
                     grip('open'),
-                    wait(0.4),
+                    wait(0.2),
+                    // Babak 4: Sweeping Polar (R, H, θ) + Salute Penutup -> HOME
+                    polar(20, 16, 30, 600),
+                    polar(20, 16, -30, 600),
+                    polar(20, 17, 0, 600),
+                    grip('close'),
+                    grip('open'),
                     reset()
                 ];
 
@@ -1728,7 +1782,7 @@ let isRunning = false;
             await executeRobotMotion(targets, 450, 8);
         }
 
-        async function moveIK(x, y, z, pitch = null) {
+        async function moveIK(x, y, z, pitch = null, durationMs = null) {
             if (!isRunning) return;
             const round1 = (v) => {
                 const n = Number(v);
@@ -1739,11 +1793,22 @@ let isRunning = false;
             const zi = round1(z);
             const hasPitch = pitch !== null && pitch !== undefined && pitch !== '' && Number.isFinite(Number(pitch));
             const cmd = hasPitch ? `X${xi} Y${yi} Z${zi} P${round1(pitch)}` : `X${xi} Y${yi} Z${zi}`;
+            const durNum = Number(durationMs);
+            const targetDurMs = (durationMs !== null && durationMs !== undefined && Number.isFinite(durNum) && durNum > 0)
+                ? Math.round(durNum)
+                : null;
 
             showToast(`🦾 IK → ${cmd}`);
 
             if (serialPort && connectionState === 'connected' && robotProtocol === 'ik') {
-                await sendIKCommand(cmd, 6000);
+                const t0 = performance.now();
+                await sendIKCommand(cmd, Math.max(6000, (targetDurMs || 0) + 3000));
+                if (targetDurMs && isRunning) {
+                    const remainMs = targetDurMs - (performance.now() - t0);
+                    if (remainMs > 20) {
+                        await waitSec(remainMs / 1000);
+                    }
+                }
                 return;
             }
 
@@ -1753,10 +1818,11 @@ let isRunning = false;
             const thDeg = Math.atan2(xi, yi) * 180 / Math.PI;
             const kin = calculatePolarKinematics(rCm, hCm, thDeg);
             const targets = { 1: kin.s1, 2: kin.s2, 3: kin.s3, 4: kin.s4, 5: kin.s5 };
+            const simDur = targetDurMs || 800;
             if (serialPort && connectionState === 'connected') {
-                await executeRobotMotion(targets, 800, 7);
+                await executeRobotMotion(targets, simDur, msToSpeed(simDur));
             } else {
-                await animateServosSimultaneous(targets, 800, currentRunId);
+                await animateServosSimultaneous(targets, simDur, currentRunId);
             }
         }
 
@@ -4213,6 +4279,22 @@ Event.register_start(on_start_event)`;
                     const y = valueToPython(block, 'Y', imports) || '200';
                     const z = valueToPython(block, 'Z', imports) || '150';
                     code = `${pad}Event.move_xyz(x=${x}, y=${y}, z=${z})\n`;
+                    code += chainToPython(block.getNextBlock(), indent, imports);
+                    break;
+                }
+
+                case 'arm_ik_6dof_xyz': {
+                    const x = valueToPython(block, 'X', imports) || '0';
+                    const y = valueToPython(block, 'Y', imports) || '200';
+                    const z = valueToPython(block, 'Z', imports) || '150';
+                    const mode = block.getFieldValue('PITCH_MODE') || 'auto';
+                    const p = valueToPython(block, 'P', imports) || '0';
+                    const t = valueToPython(block, 'TIME', imports) || '1000';
+                    if (mode === 'manual') {
+                        code = `${pad}Event.move_xyz(x=${x}, y=${y}, z=${z}, pitch=${p}, duration_ms=${t})\n`;
+                    } else {
+                        code = `${pad}Event.move_xyz(x=${x}, y=${y}, z=${z}, duration_ms=${t})\n`;
+                    }
                     code += chainToPython(block.getNextBlock(), indent, imports);
                     break;
                 }

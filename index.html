@@ -499,7 +499,36 @@ Event.register_start(on_start_event)</code></pre>
         <!-- MOTION (Robot ARM Movements - IK Firmware Compatible) -->
         <category name="Motion" colour="#4C97FF">
             <label text="Robot ARM Control"></label>
+            <label text="X+: Kanan | X-: Kiri | Y+: Depan | Z+: Atas | Z-: Bawah"></label>
             <block type="arm_mech_reset"></block>
+            <block type="arm_ik_6dof_xyz">
+                <field name="PITCH_MODE">auto</field>
+                <value name="X">
+                    <shadow type="math_number">
+                        <field name="NUM">0</field>
+                    </shadow>
+                </value>
+                <value name="Y">
+                    <shadow type="math_number">
+                        <field name="NUM">200</field>
+                    </shadow>
+                </value>
+                <value name="Z">
+                    <shadow type="math_number">
+                        <field name="NUM">150</field>
+                    </shadow>
+                </value>
+                <value name="P">
+                    <shadow type="math_number">
+                        <field name="NUM">0</field>
+                    </shadow>
+                </value>
+                <value name="TIME">
+                    <shadow type="math_number">
+                        <field name="NUM">1000</field>
+                    </shadow>
+                </value>
+            </block>
             <block type="arm_ik_move_xyz">
                 <value name="X">
                     <shadow type="math_number">
@@ -575,7 +604,7 @@ Event.register_start(on_start_event)</code></pre>
     </xml>
 
     <input type="file" id="fileLoader" accept=".xml,.ucdx" style="display: none;" onchange="handleFileSelect(event)">
-    <script src="js/robot_arm_studio.js?v=tabs_1"></script>
+    <script src="js/robot_arm_studio.js?v=ik_demo_3"></script>
 </body>
 
 </html>
