@@ -529,6 +529,34 @@ Event.register_start(on_start_event)</code></pre>
                     </shadow>
                 </value>
             </block>
+            <block type="arm_ik_persentase">
+                <field name="PITCH_MODE">auto</field>
+                <value name="XP">
+                    <shadow type="math_number">
+                        <field name="NUM">0</field>
+                    </shadow>
+                </value>
+                <value name="YP">
+                    <shadow type="math_number">
+                        <field name="NUM">50</field>
+                    </shadow>
+                </value>
+                <value name="ZP">
+                    <shadow type="math_number">
+                        <field name="NUM">50</field>
+                    </shadow>
+                </value>
+                <value name="P">
+                    <shadow type="math_number">
+                        <field name="NUM">0</field>
+                    </shadow>
+                </value>
+                <value name="TIME">
+                    <shadow type="math_number">
+                        <field name="NUM">1000</field>
+                    </shadow>
+                </value>
+            </block>
             <block type="arm_ik_move_xyz">
                 <value name="X">
                     <shadow type="math_number">
@@ -604,7 +632,7 @@ Event.register_start(on_start_event)</code></pre>
     </xml>
 
     <input type="file" id="fileLoader" accept=".xml,.ucdx" style="display: none;" onchange="handleFileSelect(event)">
-    <script src="js/robot_arm_studio.js?v=ik_demo_3"></script>
+    <script src="js/robot_arm_studio.js?v=ik_persentase_1"></script>
 </body>
 
 </html>

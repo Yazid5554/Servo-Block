@@ -7,6 +7,9 @@ let isRunning = false;
         let warnedLegacyBlockInIK = false;
         // Matches legacy ESP32 firmware durationTable[11]
         const ESP_DURATION_TABLE = [0, 3000, 2500, 2000, 1500, 1200, 900, 600, 400, 200, 0];
+        // Referensi skala 100% untuk blok IK Persentase (mm)
+        // X(+): Kanan | X(-): Kiri | Y(+): Depan | Z(+): Atas | Z(-): Bawah
+        const IK_PERCENT_MAX = { x: 100, y: 200, z: 150 };
 
         // ======================================================================
         // 1. CATEGORY SIDEBAR DATA & RENDERING
@@ -384,6 +387,44 @@ let isRunning = false;
                 var t = Blockly.JavaScript.valueToCode(block, 'TIME', Blockly.JavaScript.ORDER_ATOMIC) || '1000';
                 var pitchArg = mode === 'manual' ? p : 'null';
                 return `await moveIK(${x}, ${y}, ${z}, ${pitchArg}, ${t});\n`;
+            };
+
+            // 1a-2. IK Persentase: X % Y % Z % [Auto-Pitch / Manual Pitch] P ° durasi ms
+            Blockly.Blocks['arm_ik_persentase'] = {
+                init: function() {
+                    this.appendDummyInput().appendField("📊 IK Persentase:  X");
+                    this.appendValueInput("XP").setCheck("Number");
+                    this.appendDummyInput().appendField("%  Y");
+                    this.appendValueInput("YP").setCheck("Number");
+                    this.appendDummyInput().appendField("%  Z");
+                    this.appendValueInput("ZP").setCheck("Number");
+                    this.appendDummyInput()
+                        .appendField("%")
+                        .appendField(new Blockly.FieldDropdown([
+                            ["Auto-Pitch", "auto"],
+                            ["Manual Pitch", "manual"]
+                        ]), "PITCH_MODE")
+                        .appendField("P");
+                    this.appendValueInput("P").setCheck("Number");
+                    this.appendDummyInput().appendField("° durasi");
+                    this.appendValueInput("TIME").setCheck("Number");
+                    this.appendDummyInput().appendField("ms");
+                    this.setInputsInline(true);
+                    this.setPreviousStatement(true, null);
+                    this.setNextStatement(true, null);
+                    this.setColour('#4C97FF');
+                    this.setTooltip("Posisi berbasis persentase dari skala referensi 100% = (X:100, Y:200, Z:150) mm. Contoh: X=0%, Y=50%, Z=50% → X0 Y100 Z75 mm. Mendukung X(-100..100%), Y(0..100%), Z(-100..100%).");
+                }
+            };
+            Blockly.JavaScript.forBlock['arm_ik_persentase'] = function(block) {
+                var xp = Blockly.JavaScript.valueToCode(block, 'XP', Blockly.JavaScript.ORDER_ATOMIC) || '0';
+                var yp = Blockly.JavaScript.valueToCode(block, 'YP', Blockly.JavaScript.ORDER_ATOMIC) || '50';
+                var zp = Blockly.JavaScript.valueToCode(block, 'ZP', Blockly.JavaScript.ORDER_ATOMIC) || '50';
+                var mode = block.getFieldValue('PITCH_MODE') || 'auto';
+                var p = Blockly.JavaScript.valueToCode(block, 'P', Blockly.JavaScript.ORDER_ATOMIC) || '0';
+                var t = Blockly.JavaScript.valueToCode(block, 'TIME', Blockly.JavaScript.ORDER_ATOMIC) || '1000';
+                var pitchArg = mode === 'manual' ? p : 'null';
+                return `await moveIKPercent(${xp}, ${yp}, ${zp}, ${pitchArg}, ${t});\n`;
             };
 
             // 1b. Move IK: X Y Z (mm), capit mendatar / auto pitch
@@ -1782,6 +1823,22 @@ let isRunning = false;
             await executeRobotMotion(targets, 450, 8);
         }
 
+        async function moveIKPercent(xp, yp, zp, pitch = null, durationMs = null) {
+            if (!isRunning) return;
+            const clampPct = (v, min, max) => {
+                const n = Number(v);
+                return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : 0;
+            };
+            const xPct = clampPct(xp, -100, 100);
+            const yPct = clampPct(yp, 0, 100);
+            const zPct = clampPct(zp, -100, 100);
+            const xMm = Math.round((xPct / 100) * IK_PERCENT_MAX.x);
+            const yMm = Math.round((yPct / 100) * IK_PERCENT_MAX.y);
+            const zMm = Math.round((zPct / 100) * IK_PERCENT_MAX.z);
+            showToast(`📊 IK ${xPct}%, ${yPct}%, ${zPct}% → X${xMm} Y${yMm} Z${zMm}`);
+            await moveIK(xMm, yMm, zMm, pitch, durationMs);
+        }
+
         async function moveIK(x, y, z, pitch = null, durationMs = null) {
             if (!isRunning) return;
             const round1 = (v) => {
@@ -2242,7 +2299,7 @@ let isRunning = false;
                     'updateServo', 'smoothServo', 'moveAllServos', 'goHomeSmooth', 'getIsRunning', 'highlightBlock', 'showToast',
                     'savePose', 'restorePose', 'readSensor', 'playBeep',
                     'mapValue', 'ikMove2Link', 'servoOscillate', 'circularMotion',
-                    'mechanicalArmReset', 'moveIK', 'setMechanicalArmAxes', 'setMechanicalArmSingleAxis',
+                    'mechanicalArmReset', 'moveIK', 'moveIKPercent', 'setMechanicalArmAxes', 'setMechanicalArmSingleAxis',
                     'moveMechanicalArmPolar', 'setMechanicalGripperAngle', 'setMechanicalGripperAction',
                     'getGripperStatus', 'executeMechanicalArmAction', 'waitSec',
                     '_timerStart', '_answer',
@@ -2252,7 +2309,7 @@ let isRunning = false;
                     updateServo, smoothServo, moveAllServos, goHomeSmooth, getIsRunning, runHighlight, showToast,
                     savePose, restorePose, readSensor, playBeep,
                     mapValue, ikMove2Link, servoOscillate, circularMotion,
-                    mechanicalArmReset, moveIK, setMechanicalArmAxes, setMechanicalArmSingleAxis,
+                    mechanicalArmReset, moveIK, moveIKPercent, setMechanicalArmAxes, setMechanicalArmSingleAxis,
                     moveMechanicalArmPolar, setMechanicalGripperAngle, setMechanicalGripperAction,
                     getGripperStatus, executeMechanicalArmAction, waitSec,
                     _timerStart, _answer
@@ -4294,6 +4351,26 @@ Event.register_start(on_start_event)`;
                         code = `${pad}Event.move_xyz(x=${x}, y=${y}, z=${z}, pitch=${p}, duration_ms=${t})\n`;
                     } else {
                         code = `${pad}Event.move_xyz(x=${x}, y=${y}, z=${z}, duration_ms=${t})\n`;
+                    }
+                    code += chainToPython(block.getNextBlock(), indent, imports);
+                    break;
+                }
+
+                case 'arm_ik_persentase': {
+                    const xp = valueToPython(block, 'XP', imports) || '0';
+                    const yp = valueToPython(block, 'YP', imports) || '50';
+                    const zp = valueToPython(block, 'ZP', imports) || '50';
+                    const mode = block.getFieldValue('PITCH_MODE') || 'auto';
+                    const p = valueToPython(block, 'P', imports) || '0';
+                    const t = valueToPython(block, 'TIME', imports) || '1000';
+                    const xExpr = `round((${xp} / 100) * ${IK_PERCENT_MAX.x})`;
+                    const yExpr = `round((${yp} / 100) * ${IK_PERCENT_MAX.y})`;
+                    const zExpr = `round((${zp} / 100) * ${IK_PERCENT_MAX.z})`;
+                    code = `${pad}# IK Persentase: X=${xp}%, Y=${yp}%, Z=${zp}% (100% = ${IK_PERCENT_MAX.x}, ${IK_PERCENT_MAX.y}, ${IK_PERCENT_MAX.z} mm)\n`;
+                    if (mode === 'manual') {
+                        code += `${pad}Event.move_xyz(x=${xExpr}, y=${yExpr}, z=${zExpr}, pitch=${p}, duration_ms=${t})\n`;
+                    } else {
+                        code += `${pad}Event.move_xyz(x=${xExpr}, y=${yExpr}, z=${zExpr}, duration_ms=${t})\n`;
                     }
                     code += chainToPython(block.getNextBlock(), indent, imports);
                     break;
